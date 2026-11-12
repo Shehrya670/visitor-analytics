@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1789948248679,
+      "tag": "0000_lovely_rockslide",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1789948305659,
+      "tag": "0001_careless_black_tarantula",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1789948825850,
+      "tag": "0002_dapper_mindworm",
+      "breakpoints": true
+    }
+  ]
+}
