@@ -81,6 +81,13 @@ describe("rule-based insights", () => {
     expect(traffic?.evidence).toContain("2,000");
   });
 
+  it("does not report channel movers when there is no comparable previous period", () => {
+    const overview = base();
+    overview.kpis.previous.sessions = 0;
+    overview.channels = overview.channels.map(channel => ({ ...channel, prevSessions: 0 }));
+    expect(buildRuleInsights(overview).some(item => item.kind === "acquisition")).toBe(false);
+  });
+
   it("returns at most three findings", () => {
     expect(buildRuleInsights(base()).length).toBeLessThanOrEqual(3);
   });

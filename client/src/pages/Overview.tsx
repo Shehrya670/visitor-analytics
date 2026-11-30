@@ -68,7 +68,7 @@ export default function OverviewPage({ range }: { range: Range }) {
         <KpiCard label="Bounce rate" value={formatPercent(cur.bounceRate)} current={cur.bounceRate} previous={prev.bounceRate} kind="points" goodWhen="down" previousLabel={vs} icon={LogOut} accent={palette.amber}
           info="Share of sessions with one page view or fewer and no tracked interaction event. Lower is better." />
         <KpiCard label="Avg. session" value={formatDuration(cur.avgSessionSeconds)} current={cur.avgSessionSeconds} previous={prev.avgSessionSeconds} previousLabel={vs} icon={Clock3} accent={palette.teal}
-          info="Mean time between the first and last hit of a session, measured on the server. Single-hit sessions count as 0s." />
+          info="Mean session duration: the longer of the server-measured first-to-last-hit time and the engaged (visible-tab) time reported for its pages." />
         <KpiCard label="Page views" value={formatCompact(cur.pageViews)} current={cur.pageViews} previous={prev.pageViews} previousLabel={vs} icon={BarChart3} accent={palette.indigo}
           info="Total page views recorded in the window, including repeat views." />
       </div>

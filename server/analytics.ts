@@ -12,7 +12,8 @@ import * as sample from "./sampleData";
  * - New visitors: visitors first seen inside the window.
  * - Bounce rate: share of sessions with ≤ 1 page view and no tracked event.
  * - Conversion rate: share of sessions with ≥ 1 event in category "conversion".
- * - Avg. session duration: server-measured first → last hit, per session.
+ * - Avg. session duration: max(server-measured first → last hit, summed
+ *   engaged time reported by heartbeats), per session.
  * - Exit rate (page): sessions that ended on the page ÷ views of the page.
  * ------------------------------------------------------------------------ */
 

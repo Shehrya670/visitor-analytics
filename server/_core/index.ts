@@ -7,7 +7,7 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
-import { createContext } from "./context";
+import { createContext, localDevAdminEnabled } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { createRateLimiter } from "../lib/rateLimit";
 import { startWebhookRetryLoop } from "../webhooks";
@@ -106,6 +106,8 @@ async function startServer() {
     console.log(`Server running on http://localhost:${port}/`);
   });
   startWebhookRetryLoop();
+  if (localDevAdminEnabled()) console.warn("[Auth] LOCAL_DEV_ADMIN is on: direct localhost requests are treated as admin. Never enable this outside local development.");
+  else if (process.env.LOCAL_DEV_ADMIN === "true") console.warn("[Auth] LOCAL_DEV_ADMIN ignored because NODE_ENV is not development.");
 }
 
 startServer().catch(console.error);

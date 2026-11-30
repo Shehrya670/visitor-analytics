@@ -54,7 +54,8 @@ export function buildRuleInsights(overview: Overview): InsightItem[] {
     .map(c => ({ ...c, delta: c.sessions - c.prevSessions }))
     .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
   const mover = movers[0];
-  if (mover && cur.sessions > 0 && Math.abs(mover.delta) / cur.sessions >= 0.05) {
+  // Without a comparable previous period every channel "moves"; that's noise, not a finding.
+  if (mover && prev.sessions >= MIN_SESSIONS && cur.sessions > 0 && Math.abs(mover.delta) / cur.sessions >= 0.05) {
     const rel = change(mover.sessions, mover.prevSessions);
     found.push({
       weight: Math.abs(mover.delta) / cur.sessions,

@@ -14,7 +14,7 @@ const DEFINITIONS: [string, string][] = [
   ["Channel", "Attributed at session start from UTM medium, ad click IDs, then referrer."],
   ["Bounce", "A session with ≤ 1 page view and no tracked interaction event."],
   ["Conversion rate", "Sessions with ≥ 1 event in the “conversion” category ÷ all sessions."],
-  ["Session duration", "Server-measured time from the first to the last hit of the session."],
+  ["Session duration", "The longer of server-measured first-to-last-hit time and the engaged time reported for its pages."],
   ["Time on page", "Visible-tab time reported by tracker heartbeats; background tabs don’t count."],
   ["Comparison period", "The window of equal length immediately before the selected window."],
 ];

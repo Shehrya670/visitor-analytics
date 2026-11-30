@@ -41,6 +41,13 @@ export function originAllowed(origin: string | null | undefined, domain: string 
   return bare === allowed || bare.endsWith(`.${allowed}`);
 }
 
+function isDuplicateKey(error: unknown) {
+  for (let current: unknown = error; current; current = (current as { cause?: unknown }).cause) {
+    if ((current as { code?: string }).code === "ER_DUP_ENTRY") return true;
+  }
+  return false;
+}
+
 const clip = (value: unknown, max: number) => (typeof value === "string" && value.trim() ? value.trim().slice(0, max) : undefined);
 
 export async function ingestTracking(payload: TrackingPayload, meta: IngestMeta = {}) {
@@ -58,24 +65,33 @@ export async function ingestTracking(payload: TrackingPayload, meta: IngestMeta 
   const [visitor] = await db.select().from(visitors).where(eq(visitors.anonymousId, payload.anonymousId)).limit(1);
   if (!visitor) return { accepted: true, persisted: false };
 
-  // Create the session on first sight; MySQL reports affectedRows = 1 only for a fresh insert.
-  const inserted = await db.insert(sessions).values({
-    visitorId: visitor.id,
-    siteId: site.id,
-    sessionKey: payload.sessionKey,
-    entryPage: payload.path,
-    exitPage: payload.path,
-    deviceType: payload.deviceType,
-    browser: payload.browser,
-    os: payload.os,
-    country: payload.country,
-    city: payload.city,
-    landingReferrer: payload.referrer?.slice(0, 512),
-    channel: classifyChannel(payload.url, payload.referrer),
-    startedAt: now,
-    endedAt: now,
-  }).onDuplicateKeyUpdate({ set: { isActive: true } });
-  const isNewSession = Number((inserted as unknown as [{ affectedRows?: number }])[0]?.affectedRows ?? 0) === 1;
+  // Create the session on first sight. A duplicate key means another hit already
+  // created it (mysql2 reports "found rows", so affectedRows can't tell us).
+  let isNewSession = false;
+  const [existing] = await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.sessionKey, payload.sessionKey)).limit(1);
+  if (!existing) {
+    try {
+      await db.insert(sessions).values({
+        visitorId: visitor.id,
+        siteId: site.id,
+        sessionKey: payload.sessionKey,
+        entryPage: payload.path,
+        exitPage: payload.path,
+        deviceType: payload.deviceType,
+        browser: payload.browser,
+        os: payload.os,
+        country: payload.country,
+        city: payload.city,
+        landingReferrer: payload.referrer?.slice(0, 512),
+        channel: classifyChannel(payload.url, payload.referrer),
+        startedAt: now,
+        endedAt: now,
+      });
+      isNewSession = true;
+    } catch (error) {
+      if (!isDuplicateKey(error)) throw error;
+    }
+  }
 
   const [session] = await db.select().from(sessions).where(eq(sessions.sessionKey, payload.sessionKey)).limit(1);
   if (!session) return { accepted: true, persisted: false };
@@ -150,6 +166,10 @@ export async function ingestTracking(payload: TrackingPayload, meta: IngestMeta 
     }
   }
 
+  if (type === "heartbeat") {
+    // Session duration = max(server-measured first→last hit, summed engaged time on its pages).
+    sessionUpdates.durationSeconds = sql`GREATEST(${sessions.durationSeconds}, ${Math.max(0, Math.round((now.getTime() - session.startedAt.getTime()) / 1000))}, (SELECT COALESCE(SUM(pv.durationSeconds), 0) FROM page_views pv WHERE pv.sessionId = ${session.id}))`;
+  }
   await db.update(sessions).set(sessionUpdates).where(eq(sessions.id, session.id));
   await db.update(visitors).set(visitorUpdates).where(eq(visitors.id, visitor.id));
 

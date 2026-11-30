@@ -54,6 +54,15 @@ pnpm build
 
 Apply migrations with `pnpm db:push` (migration `0003` adds `sessions.channel`, `sessions.siteId` and the indexes used by the analytics queries). The MySQL session time zone must be UTC, which drizzle assumes when it reads and writes timestamps.
 
+### Local database
+
+Any MySQL 8 instance works. Its session time zone must be UTC (`default-time-zone='+00:00'`). Then:
+
+1. Put `DATABASE_URL`, `JWT_SECRET` and `LOCAL_DEV_ADMIN=true` in `.env` (gitignored). `LOCAL_DEV_ADMIN` treats direct localhost requests as an admin so you can use the dashboard without the hosted OAuth provider. It is ignored unless `NODE_ENV=development`, and refused for proxied requests.
+2. Run `npx drizzle-kit migrate`.
+3. Register a site under **Settings** (domain `localhost` for local testing).
+4. Optionally run `node scripts/simulate-traffic.mjs --site-key <key> --visitors 150`. This sends simulated visits through the real ingest endpoint. Never point it at production.
+
 ## Install the tracker
 
 Register the site under **Settings** to get a site key, then add this before the closing `</body>` tag:
@@ -86,7 +95,7 @@ Consent: the SDK detects OneTrust, Cookiebot and IAB TCF. For a custom consent m
 | Channel | Attributed at session start: UTM medium, then ad click IDs, then referrer; no referrer means Direct |
 | Bounce rate | Sessions with ≤ 1 page view and no tracked event ÷ sessions |
 | Conversion rate | Sessions with ≥ 1 `conversion` event ÷ sessions (changes shown in percentage points) |
-| Avg. session | Server-measured first-to-last-hit time |
+| Avg. session | Longer of server-measured first-to-last-hit time and summed engaged time of its pages |
 | Time on page | Visible-tab time from tracker heartbeats |
 | Exit rate | Sessions ending on the page ÷ views of the page |
 
