@@ -40,7 +40,7 @@ const DEFAULT_WIDTH = 264;
 const MIN_WIDTH = 220;
 const MAX_WIDTH = 420;
 
-export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+export default function DashboardLayout({ children, sampleMode = false }: { children: React.ReactNode; sampleMode?: boolean }) {
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     const saved = localStorage.getItem(SIDEBAR_WIDTH_KEY);
     return saved ? parseInt(saved, 10) : DEFAULT_WIDTH;
@@ -55,14 +55,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <SidebarProvider style={{ "--sidebar-width": `${sidebarWidth}px` } as CSSProperties}>
-      <DashboardLayoutContent setSidebarWidth={setSidebarWidth}>{children}</DashboardLayoutContent>
+      <DashboardLayoutContent setSidebarWidth={setSidebarWidth} sampleMode={sampleMode}>{children}</DashboardLayoutContent>
     </SidebarProvider>
   );
 }
 
-type DashboardLayoutContentProps = { children: React.ReactNode; setSidebarWidth: (width: number) => void };
+type DashboardLayoutContentProps = { children: React.ReactNode; setSidebarWidth: (width: number) => void; sampleMode: boolean };
 
-function DashboardLayoutContent({ children, setSidebarWidth }: DashboardLayoutContentProps) {
+function DashboardLayoutContent({ children, setSidebarWidth, sampleMode }: DashboardLayoutContentProps) {
   const { user, logout } = useAuth();
   const [location, setLocation] = useLocation();
   const { state, toggleSidebar } = useSidebar();
@@ -71,8 +71,8 @@ function DashboardLayoutContent({ children, setSidebarWidth }: DashboardLayoutCo
   const sidebarRef = useRef<HTMLDivElement>(null);
   const activeMenuItem = menuItems.find(item => item.path === location);
   const isMobile = useIsMobile();
-  const displayName = user?.name || "Demo workspace";
-  const displayEmail = user?.email || "Preview mode · Visitor Signal";
+  const displayName = user?.name || (sampleMode ? "Sample workspace" : "Not signed in");
+  const displayEmail = user?.email || (sampleMode ? "Local preview · no database" : "Visitor Signal");
 
   useEffect(() => {
     if (isCollapsed) setIsResizing(false);
@@ -111,7 +111,7 @@ function DashboardLayoutContent({ children, setSidebarWidth }: DashboardLayoutCo
               </button>
               {!isCollapsed && (
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2"><span className="font-display text-base font-semibold tracking-tight truncate">Visitor Signal</span><span className="rounded-full bg-sidebar-accent px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.16em] text-sidebar-foreground/60">beta</span></div>
+                  <div className="flex items-center gap-2"><span className="font-display text-base font-semibold tracking-tight truncate">Visitor Signal</span>{sampleMode && <span className="rounded-full bg-[#e6b87a]/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.16em] text-[#e6b87a]">sample</span>}</div>
                   <p className="mt-0.5 text-[11px] text-sidebar-foreground/55">Behavior intelligence</p>
                 </div>
               )}
@@ -121,13 +121,13 @@ function DashboardLayoutContent({ children, setSidebarWidth }: DashboardLayoutCo
             <div className="px-4 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-sidebar-foreground/40 group-data-[collapsible=icon]:hidden">Workspace</div>
             <SidebarMenu className="px-2 py-1">
               {menuItems.map(item => {
-                const isActive = location === item.path || (item.path === "/" && location === "/");
+                const isActive = location === item.path;
                 return (
                   <SidebarMenuItem key={item.path}>
                     <SidebarMenuButton isActive={isActive} onClick={() => setLocation(item.path)} tooltip={item.label} className="h-11 rounded-xl font-medium transition-colors">
                       <item.icon className={`h-4 w-4 ${isActive ? "text-sidebar-primary" : "text-sidebar-foreground/65"}`} />
                       <span>{item.label}</span>
-                      {item.label === "Live activity" && <span className="ml-auto mr-1 h-1.5 w-1.5 rounded-full bg-[#74d6c3] shadow-[0_0_0_4px_rgba(116,214,195,0.12)] group-data-[collapsible=icon]:hidden" />}
+                      
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 );
@@ -135,7 +135,7 @@ function DashboardLayoutContent({ children, setSidebarWidth }: DashboardLayoutCo
             </SidebarMenu>
             <div className="mt-7 px-4 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-sidebar-foreground/40 group-data-[collapsible=icon]:hidden">Manage</div>
             <SidebarMenu className="px-2 py-1">
-              <SidebarMenuItem><SidebarMenuButton onClick={() => setLocation("/settings")} tooltip="Settings" className="h-11 rounded-xl font-medium"><Settings className="h-4 w-4 text-sidebar-foreground/65" /><span>Settings</span></SidebarMenuButton></SidebarMenuItem>
+              <SidebarMenuItem><SidebarMenuButton isActive={location === "/settings"} onClick={() => setLocation("/settings")} tooltip="Settings" className="h-11 rounded-xl font-medium"><Settings className={`h-4 w-4 ${location === "/settings" ? "text-sidebar-primary" : "text-sidebar-foreground/65"}`} /><span>Settings</span></SidebarMenuButton></SidebarMenuItem>
             </SidebarMenu>
           </SidebarContent>
           <SidebarFooter className="p-3">

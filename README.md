@@ -17,17 +17,25 @@ This project owns behavioral data collection, validation, storage, aggregation, 
 
 ## Included
 
-- Responsive dark-mode analytics dashboard with KPI cards, traffic trend, acquisition mix, top pages, live activity, and stream health.
-- Visitor profiles with search, status filters, session history, device/source context, and behavior timeline.
-- Behavior segments that preserve the boundary between observed behavior and downstream scoring.
-- Tracking installation and API documentation view.
-- Browser SDK at `tracker/tracker.js` with page-view, heartbeat, custom event, and identify hooks.
-- Signed CRM webhook delivery with configurable destinations, delivery logs, retryable failures, and idempotent event envelopes.
-- AI signal briefs generated server-side with `gpt-5-mini`, cached for 30 minutes, and persisted for operator review.
-- Consent-aware tracking that supports OneTrust, Cookiebot, IAB TCF `__tcfapi`, and a simple `VisitorSignalConsent` adapter.
-- Database schema and migration for `tracking_sites`, `visitors`, `sessions`, `page_views`, and `events`.
-- Public, validated tracking ingestion procedure at `/api/trpc/tracking.ingest` and analytics procedures for overview, visitor search, and profile detail.
-- Demo fallback data so the product remains useful before the first site sends production events.
+- **Overview**: six KPIs (visitors, sessions, conversion rate, bounce rate, avg. session, page views), each compared with the previous period of equal length; a trend chart with a previous-period overlay; channel performance (share, change, bounce, conversion); new vs returning; devices; top pages (views, visitors, engaged time, scroll, entrances, exit rate); top events.
+- **Live activity**: real event stream with category filters, pause/resume, and stream health (active sessions, hits in the last hour, last hit).
+- **Visitors**: server-side search and status filters, first-touch channel, conversions per visitor, CSV export, and a profile drawer with sessions and a merged page-view/event timeline.
+- **Segments**: rule-based behavioral cohorts (converters, engaged returners, deep readers, identified, first-time, bouncers) sized against active visitors.
+- **Insights**: deterministic rule checks on the 7-day comparison, optionally narrated by `gpt-5-mini` with the rule findings as grounding. Nothing is shown below 30 sessions.
+- **Settings**: site registration (site keys + allowed domain) and the metric definitions used everywhere.
+- **Integrations**: signed CRM webhooks with encrypted secrets, SSRF protection, exponential-backoff retries and delivery health.
+- **Browser SDK** (`tracker/tracker.js`, served at `/tracker.min.js`): consent-aware, 30-minute cross-tab sessions, engaged time and max scroll via heartbeats, SPA navigation, `text/plain` beacons that need no CORS preflight.
+
+## Security model
+
+- Every workspace procedure (analytics, visitors, insights, webhooks, sites) requires a signed-in **admin**. The owner (`OWNER_OPEN_ID`) is promoted to admin automatically; other users must be granted the role.
+- `tracking.ingest` is public by design but only accepts **registered site keys**, and browser requests must come from the site's domain or a subdomain. It is rate-limited per IP (`INGEST_RATE_LIMIT_PER_MINUTE`, default 240) and bodies are capped at 32 KB (event properties at 4 KB). Other API routes are limited by `API_RATE_LIMIT_PER_MINUTE` (default 600).
+- Webhook destinations must be public `https` URLs. Hosts resolving to private, loopback or link-local addresses are rejected when the destination is saved and again on every delivery, and redirects are not followed. Signing secrets are AES-256-GCM encrypted with a key derived from `JWT_SECRET`.
+- Behind a reverse proxy, set `TRUST_PROXY` (for example `1` or `true`) so rate limiting sees client IPs.
+
+## Sample mode
+
+With no `DATABASE_URL` and `NODE_ENV` not set to `production`, the dashboard serves deterministic **sample data**. It is labelled on every page and can be viewed without signing in, so the UI can be explored locally. With a database configured, the dashboard only ever shows real data, including honest empty states.
 
 ## Local development
 
@@ -35,8 +43,6 @@ This project owns behavioral data collection, validation, storage, aggregation, 
 pnpm install
 pnpm dev
 ```
-
-The project uses the WebDev-managed `DATABASE_URL` and OAuth environment variables. Do not commit `.env` files or hard-code secrets.
 
 Run checks with:
 
@@ -46,41 +52,43 @@ pnpm test
 pnpm build
 ```
 
+Apply migrations with `pnpm db:push` (migration `0003` adds `sessions.channel`, `sessions.siteId` and the indexes used by the analytics queries). The MySQL session time zone must be UTC, which drizzle assumes when it reads and writes timestamps.
+
 ## Install the tracker
 
-Add the following before the closing `</body>` tag of a site you want to measure:
+Register the site under **Settings** to get a site key, then add this before the closing `</body>` tag:
 
 ```html
-<script
-  src="https://cdn.visitorsignal.app/tracker.min.js"
-  data-site-key="site_demo_8f3c2a"
-  defer
-></script>
+<script src="https://YOUR-DEPLOYMENT/tracker.min.js" data-site-key="site_xxxxxxxx" defer></script>
 ```
 
-For local development, use the project-hosted file and set `data-endpoint` to the preview origin’s `/api/trpc/tracking.ingest` path. The SDK stores only an anonymous visitor id in local storage and a session id in session storage. It does not capture keystrokes or raw form values.
+The SDK sends hits to the origin it was loaded from (override with `data-endpoint`). It stores only an anonymous visitor id and a session id in local storage, and only after consent. It never captures keystrokes or form values. After editing `tracker/tracker.js`, rebuild the minified file:
 
-Custom events:
+```bash
+npx esbuild tracker/tracker.js --minify --legal-comments=inline --target=es2017 --outfile=tracker/tracker.min.js
+```
+
+Custom events (use the `conversion` category for outcomes you want rates on):
 
 ```js
-VisitorSignal.track("schedule_demo", { propertyType: "multifamily" }, "conversion");
+VisitorSignal.track("schedule_tour", { unit: "4B" }, "conversion");
 VisitorSignal.identify({ email: user.email, name: user.name, company: user.company });
-VisitorSignal.page();
 ```
 
-Consent behavior:
+Consent: the SDK detects OneTrust, Cookiebot and IAB TCF. For a custom consent manager, define `window.VisitorSignalConsent.getStatus(category)` before the tracker loads, or call `VisitorSignal.grantConsent()` / `VisitorSignal.denyConsent()`. Set `data-respect-consent="false"` only where consent is already handled.
 
-```html
-<script
-  src="/tracker/tracker.min.js"
-  data-site-key="site_demo_8f3c2a"
-  data-respect-consent="true"
-  data-consent-category="analytics"
-  defer
-></script>
-```
+## Metric definitions
 
-The SDK does not create an anonymous identity, local-storage id, session id, or network request until analytics consent is granted. It detects OneTrust, Cookiebot, and IAB TCF when present. For a custom consent manager, define `window.VisitorSignalConsent.getStatus(category)` before the tracker loads, or call `VisitorSignal.grantConsent()` / `VisitorSignal.denyConsent()` from the consent UI.
+| Metric | Definition |
+| --- | --- |
+| Window | Rolling window ending now, compared with the preceding window of equal length |
+| Session | Activity with no gap longer than 30 minutes (shared across tabs) |
+| Channel | Attributed at session start: UTM medium, then ad click IDs, then referrer; no referrer means Direct |
+| Bounce rate | Sessions with ≤ 1 page view and no tracked event ÷ sessions |
+| Conversion rate | Sessions with ≥ 1 `conversion` event ÷ sessions (changes shown in percentage points) |
+| Avg. session | Server-measured first-to-last-hit time |
+| Time on page | Visible-tab time from tracker heartbeats |
+| Exit rate | Sessions ending on the page ÷ views of the page |
 
 ## CRM webhook delivery
 
@@ -90,11 +98,11 @@ Destinations are configured from the **Integrations** view. The server emits `pa
 - `x-visitor-signal-timestamp`
 - `x-visitor-signal-signature: sha256=<HMAC_SHA256(secret, timestamp + "." + rawBody)>`
 
-Delivery attempts are stored, surfaced in the dashboard, and retried after transient failures. Downstream systems should deduplicate by the envelope `id`.
+Each delivery is one row that is retried in place with exponential backoff (30s, 1m, 2m, 4m, 8m) by a background loop, and abandoned after 6 attempts. Downstream systems should reject stale timestamps and deduplicate by the envelope `id`, which is reused on retries.
 
 ## AI insights
 
-The dashboard’s AI signal brief uses the server-side built-in `gpt-5-mini` model. It analyzes aggregate traffic, acquisition, page, and event data—not raw personal content—and returns strict structured JSON containing severity, summary, evidence, and a recommended operator action. Results are cached for 30 minutes and labeled as directional observations rather than lead scores.
+Insights compare the last 7 days with the previous 7. Deterministic rules flag traffic swings, the biggest channel mover, unusually strong converting channels, high-exit pages, device conversion gaps and bounce-rate shifts, each with minimum-volume thresholds and evidence that quotes the exact numbers. When the built-in LLM is configured, `gpt-5-mini` receives the aggregate snapshot plus those findings and must cite only numbers it was given; otherwise the rule findings are shown directly. Results are cached for 30 minutes, and refreshes are throttled to one per minute.
 
 ## API notes
 

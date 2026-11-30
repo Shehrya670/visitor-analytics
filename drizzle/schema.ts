@@ -49,7 +49,10 @@ export const visitors = mysqlTable(
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   },
-  table => ({ lastSeenIdx: index("visitors_last_seen_idx").on(table.lastSeenAt) }),
+  table => ({
+    lastSeenIdx: index("visitors_last_seen_idx").on(table.lastSeenAt),
+    firstSeenIdx: index("visitors_first_seen_idx").on(table.firstSeenAt),
+  }),
 );
 
 export const sessions = mysqlTable(
@@ -57,6 +60,7 @@ export const sessions = mysqlTable(
   {
     id: int("id").autoincrement().primaryKey(),
     visitorId: int("visitorId").notNull(),
+    siteId: int("siteId"),
     sessionKey: varchar("sessionKey", { length: 160 }).notNull().unique(),
     startedAt: timestamp("startedAt").defaultNow().notNull(),
     endedAt: timestamp("endedAt"),
@@ -71,9 +75,15 @@ export const sessions = mysqlTable(
     country: varchar("country", { length: 80 }),
     city: varchar("city", { length: 120 }),
     landingReferrer: varchar("landingReferrer", { length: 512 }),
+    /** Marketing channel attributed at session start (see server/lib/channel.ts). */
+    channel: varchar("channel", { length: 32 }).default("Direct").notNull(),
     isActive: boolean("isActive").default(true).notNull(),
   },
-  table => ({ visitorIdx: index("sessions_visitor_idx").on(table.visitorId) }),
+  table => ({
+    visitorIdx: index("sessions_visitor_idx").on(table.visitorId),
+    startedIdx: index("sessions_started_idx").on(table.startedAt),
+    siteIdx: index("sessions_site_idx").on(table.siteId),
+  }),
 );
 
 export const pageViews = mysqlTable(
@@ -92,7 +102,11 @@ export const pageViews = mysqlTable(
     isEntry: boolean("isEntry").default(false).notNull(),
     isExit: boolean("isExit").default(false).notNull(),
   },
-  table => ({ viewedAtIdx: index("page_views_viewed_at_idx").on(table.viewedAt) }),
+  table => ({
+    viewedAtIdx: index("page_views_viewed_at_idx").on(table.viewedAt),
+    sessionIdx: index("page_views_session_idx").on(table.sessionId),
+    visitorIdx: index("page_views_visitor_idx").on(table.visitorId),
+  }),
 );
 
 export const events = mysqlTable(
@@ -107,7 +121,11 @@ export const events = mysqlTable(
     properties: text("properties"),
     occurredAt: timestamp("occurredAt").defaultNow().notNull(),
   },
-  table => ({ occurredAtIdx: index("events_occurred_at_idx").on(table.occurredAt) }),
+  table => ({
+    occurredAtIdx: index("events_occurred_at_idx").on(table.occurredAt),
+    sessionIdx: index("events_session_idx").on(table.sessionId),
+    visitorIdx: index("events_visitor_idx").on(table.visitorId),
+  }),
 );
 
 export const webhookEndpoints = mysqlTable(

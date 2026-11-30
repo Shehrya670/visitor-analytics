@@ -2,12 +2,46 @@ import "dotenv/config";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
+import path from "path";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
+import { createRateLimiter } from "../lib/rateLimit";
+import { startWebhookRetryLoop } from "../webhooks";
+
+const INGEST_PATH = "/api/trpc/tracking.ingest";
+const ingestLimiter = createRateLimiter({ windowMs: 60_000, max: Number(process.env.INGEST_RATE_LIMIT_PER_MINUTE ?? 240) });
+const apiLimiter = createRateLimiter({ windowMs: 60_000, max: Number(process.env.API_RATE_LIMIT_PER_MINUTE ?? 600) });
+
+/**
+ * The tracker runs on customers' sites, so ingest must accept cross-origin
+ * requests. Credentials are never allowed; authorization is the site key plus
+ * the per-site origin check inside the procedure.
+ */
+function ingestCors(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const origin = req.headers.origin;
+  if (origin) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+  }
+  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "content-type");
+  res.setHeader("Access-Control-Max-Age", "86400");
+  if (req.method === "OPTIONS") {
+    res.status(204).end();
+    return;
+  }
+  next();
+}
+
+/** navigator.sendBeacon / no-preflight fetch send JSON as text/plain; hand tRPC a JSON request. */
+function beaconBody(req: express.Request, _res: express.Response, next: express.NextFunction) {
+  if (typeof req.body === "string") req.headers["content-type"] = "application/json";
+  next();
+}
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -31,9 +65,19 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
 async function startServer() {
   const app = express();
   const server = createServer(app);
-  // Configure body parser with larger size limit for file uploads
-  app.use(express.json({ limit: "50mb" }));
-  app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  if (process.env.TRUST_PROXY) app.set("trust proxy", process.env.TRUST_PROXY === "true" ? true : process.env.TRUST_PROXY);
+  // Ingest: CORS, rate limit and small bodies, registered before the general parsers.
+  app.use(INGEST_PATH, ingestCors, ingestLimiter.middleware, express.text({ type: "text/plain", limit: "32kb" }), express.json({ limit: "32kb" }), beaconBody);
+  app.use("/api", apiLimiter.middleware);
+  // Serve the browser SDK so installs can point at this deployment directly.
+  const trackerDir = path.resolve(process.cwd(), "tracker");
+  app.get(["/tracker.js", "/tracker.min.js"], (req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.type("application/javascript").sendFile(path.join(trackerDir, path.basename(req.path)));
+  });
+  app.use(express.json({ limit: "1mb" }));
+  app.use(express.urlencoded({ limit: "1mb", extended: true }));
   registerStorageProxy(app);
   registerOAuthRoutes(app);
   // tRPC API
@@ -61,6 +105,7 @@ async function startServer() {
   server.listen(port, () => {
     console.log(`Server running on http://localhost:${port}/`);
   });
+  startWebhookRetryLoop();
 }
 
 startServer().catch(console.error);

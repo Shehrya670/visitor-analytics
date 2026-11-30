@@ -1,13 +1,13 @@
 # Visitor Signal browser tracker
 
-The SDK captures page views, session heartbeats, scroll depth, device context, and explicit custom events. It does not capture keystrokes or raw form values.
+The SDK captures page views (including SPA navigation), engaged time and maximum scroll depth via heartbeats, device context, and explicit custom events. `data-site-key` is required and must be registered under Settings. Sessions end after 30 minutes of inactivity. It does not capture keystrokes or raw form values.
 
 ## Installation
 
 ```html
 <script
-  src="https://cdn.visitorsignal.app/tracker.min.js"
-  data-site-key="site_demo_8f3c2a"
+  src="https://YOUR-DEPLOYMENT/tracker.min.js"
+  data-site-key="site_xxxxxxxx"
   data-respect-consent="true"
   data-consent-category="analytics"
   defer
